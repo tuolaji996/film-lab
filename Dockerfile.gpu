@@ -1,0 +1,74 @@
+# Linux/amd64. No GPU or host driver is needed at image build time.
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS ubuntu-base
+WORKDIR /app
+
+FROM ubuntu-base AS tools
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+       https://files.pythonhosted.org/packages/76/71/b47cec536d8ee7b09017c1d9db211dfc2e7ce5c87d0482918d8b3411ec48/uv-0.12.19-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl -o /tmp/uv.whl \
+    && echo 'a63d18a0aa38ee9f21a5406afbbaeb41303bcd954be9d6b7c1b95ac275e53958  /tmp/uv.whl' | sha256sum -c - \
+    && unzip -p /tmp/uv.whl '*/scripts/uv' > /usr/local/bin/uv && chmod +x /usr/local/bin/uv
+ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_NO_CACHE=1 UV_SYSTEM_CERTS=1
+RUN uv python install 3.12
+
+# Dozen's manifest uses an absolute path under /app/gpu/dzn in both stages.
+FROM tools AS compute
+ARG FILM_VULKAN=0
+COPY gpu/ gpu/
+COPY ncnn/ ncnn/
+RUN set -eu; mkdir -p /out; \
+    case "$FILM_VULKAN" in 0) exit 0 ;; 1) ;; *) exit 2 ;; esac; \
+    apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential python3 xz-utils libvulkan1 libexpat1 libzstd1 zlib1g libdrm2; \
+    bash gpu/setup.sh --build-only; \
+    mkdir -p /out/gpu /out/ncnn; \
+    cp -a gpu/dzn gpu/probe gpu/probe.spv gpu/test-compute gpu/with-vulkan /out/gpu/; \
+    cp -a ncnn/srmd /out/ncnn/; \
+    cp -a --parents ncnn/ncnn-*-shared/lib/libncnn.so* ncnn/srmd-*-ubuntu/models-srmd /out/; \
+    chmod +x /out/gpu/test-compute /out/gpu/with-vulkan /out/gpu/probe /out/ncnn/srmd; \
+    ldd /out/ncnn/srmd | grep 'libncnn.so.1 => /out/'
+
+FROM tools AS python-deps
+ENV VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
+COPY requirements.txt requirements-vsr.txt ./
+RUN uv venv --python 3.12 /opt/venv && uv pip install --only-binary=:all: -r requirements.txt
+ARG FILM_VSR=0
+RUN case "$FILM_VSR" in 1) uv pip install --only-binary=:all: -r requirements-vsr.txt ;; 0) : ;; *) exit 2 ;; esac
+COPY scripts/setup-models.py scripts/
+COPY vsr_vendor/ vsr_vendor/
+ARG FILM_FACES=0
+RUN set -eu; mkdir -p models; set -- --gl; \
+    case "$FILM_FACES" in 1) set -- "$@" --faces ;; 0) : ;; *) exit 2 ;; esac; \
+    if [ "$FILM_VSR" = 1 ]; then set -- "$@" --vsr; fi; \
+    python scripts/setup-models.py "$@"; chmod -R a+rX /opt models glai
+
+FROM ubuntu-base AS runtime
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        nginx ca-certificates libgomp1 libstdc++6 libglib2.0-0t64 libglvnd0 libopengl0 \
+        libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libvulkan1 \
+        mesa-libgallium mesa-va-drivers libva2 libva-drm2 libdrm2 libexpat1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /usr/lib/wsl/lib /usr/lib/wsl/drivers \
+    && install -d -o 1000 -g 1000 /data /exports
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    OMP_NUM_THREADS=6 OMP_WAIT_POLICY=PASSIVE OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=6 \
+    HOME=/tmp XDG_CACHE_HOME=/tmp/.cache LD_LIBRARY_PATH=/usr/lib/wsl/lib \
+    FILM_CONTAINER=1 FILM_PORT=8080 FILM_DATA=/data FILM_EXPORT=/exports \
+    FILM_AUTH_FILE=/data/.film-users FILM_HOST=127.0.0.1 FILM_LAN=0 FILM_PUBLIC_PORT=0 \
+    FILM_REQUIRE_GPU=gl
+COPY --from=python-deps /opt/ /opt/
+COPY --from=python-deps /app/models/ models/
+COPY --from=python-deps /app/glai/ glai/
+COPY --from=compute /out/ ./
+COPY glai/ glai/
+COPY ncnn/ ncnn/
+COPY vsr_vendor/ vsr_vendor/
+COPY faces.py vsr.py render.py server.py gateway.py storage.py capabilities.py ./
+COPY web/ web/
+RUN chmod -R a+rX /app
+USER 1000:1000
+RUN python -c "import av, cv2, glai, imageio_ffmpeg, onnxruntime; print(imageio_ffmpeg.get_ffmpeg_version())"
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=3 \
+    CMD python -c "import os,http.client; host=os.environ['FILM_HOST']; port=os.environ['FILM_PUBLIC_PORT']; authority=host+':'+(port if port!='0' else '8080'); c=http.client.HTTPConnection('127.0.0.1',8080,timeout=8); c.request('GET','/api/jobs',headers={'Host':authority}); raise SystemExit(c.getresponse().status not in (200,401))"
+CMD ["python", "gateway.py"]

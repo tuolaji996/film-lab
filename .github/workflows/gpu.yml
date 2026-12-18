@@ -1,0 +1,45 @@
+name: Docker GPU build
+
+on:
+  push:
+    branches: [main, codex/docker-gpu]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hyperv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the Hyper-V image without a device
+        run: |
+          docker compose -f compose.yaml -f compose.hyperv.yaml config --quiet
+          docker build --progress=plain -f Dockerfile.gpu --build-arg FILM_VULKAN=1 -t film-gpu:test .
+      - name: Check the private runtime and software-renderer exclusion
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt=no-new-privileges film-gpu:test sh -ec '
+            test "$(id -u)" -ne 0
+            test -x /app/gpu/probe
+            test -x /app/ncnn/srmd
+            test -s /app/glai/fsrcnnx16.glsl
+            ldd /app/ncnn/srmd
+            python -c "from capabilities import capabilities; assert capabilities()[\"modes\"] == [\"fast\"]"
+          '
+      - name: Export a temporary root filesystem for off-runner GPU checks
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/docker-gpu'
+        run: |
+          id=$(docker create film-gpu:test)
+          docker export "$id" | gzip -1 > "$RUNNER_TEMP/film-gpu.tar.gz"
+          docker rm "$id"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/docker-gpu'
+        with:
+          name: gpu-runtime-check
+          path: ${{ runner.temp }}/film-gpu.tar.gz
+          retention-days: 1

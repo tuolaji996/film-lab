@@ -1,0 +1,27 @@
+# GPU-PV direct compute. No display server, privileged mode or host toolkit inside the image.
+services:
+  film-lab:
+    build:
+      dockerfile: Dockerfile.gpu
+      args:
+        FILM_VULKAN: "${FILM_VULKAN:-1}"
+    environment:
+      FILM_REQUIRE_GPU: "${FILM_REQUIRE_GPU:-both}"
+      GALLIUM_DRIVER: d3d12
+      MESA_D3D12_DEFAULT_ADAPTER_NAME: "${FILM_ADAPTER:-Radeon}"
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices:
+      - /dev/dxg:/dev/dxg:rw
+    volumes:
+      - type: bind
+        source: /usr/lib/wsl/lib
+        target: /usr/lib/wsl/lib
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /usr/lib/wsl/drivers
+        target: /usr/lib/wsl/drivers
+        read_only: true
+        bind:
+          create_host_path: false

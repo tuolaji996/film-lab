@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Rootless, host-only Dozen build for an Ubuntu 26.04 Hyper-V GPU-PV guest.
+# Native and image builds share the same fixed Mesa, NCNN and shader sources.
 set -euo pipefail
 cd "$(dirname "$0")"
 here=$(pwd -P)
-if [[ $(uname -sm) != 'Linux x86_64' || ! -c /dev/dxg ]]; then
+build_only=0
+if [[ "${1:-}" == --build-only ]]; then build_only=1; shift; fi
+if (( $# )); then echo "Usage: $0 [--build-only]" >&2; exit 2; fi
+if [[ $(uname -sm) != 'Linux x86_64' || ( $build_only == 0 && ! -c /dev/dxg ) ]]; then
   echo "Requires Linux x86_64 with GPU-PV and /dev/dxg. See gpu/README.md." >&2
   exit 1
 fi
@@ -50,5 +53,5 @@ gcc "$here/probe.c" -l:libvulkan.so.1 -o "$here/probe"
 cp sys/usr/bin/vulkaninfo "$here/dzn/bin/vulkaninfo"
 cd "$here"
 unset LD_LIBRARY_PATH
-./test-compute
+if (( ! build_only )); then ./test-compute; fi
 ../ncnn/build.sh

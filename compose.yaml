@@ -16,6 +16,7 @@ services:
       - /tmp:rw,nosuid,nodev,mode=1777
     environment:
       FILM_CONTAINER: "1"
+      FILM_FACE_THREADS: "${FILM_FACE_THREADS:-0}"
       FILM_HOST: "${FILM_HOST:-127.0.0.1}"
       FILM_PORT: "8080"
       FILM_PUBLIC_PORT: "${FILM_PORT:-0}"

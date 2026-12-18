@@ -1,4 +1,4 @@
-# The CPU image only needs the application, public UI and download helpers.
+# Include only application sources and build helpers.
 # Do not send local videos, credentials, SDKs, system files or models to BuildKit.
 **
 !Dockerfile
@@ -39,3 +39,13 @@ ncnn/**
 !ncnn/gpu_superres.py
 !ncnn/LICENSE-ncnn.txt
 !ncnn/LICENSE-srmd.txt
+!Dockerfile.gpu
+!ncnn/build.sh
+!ncnn/srmd.cpp
+!gpu/
+gpu/**
+!gpu/setup.sh
+!gpu/probe.c
+!gpu/probe.comp
+!gpu/test-compute
+!gpu/with-vulkan

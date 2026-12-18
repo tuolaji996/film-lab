@@ -1,0 +1,14 @@
+# Expose one selected native Linux AMD / Intel render node.
+services:
+  film-lab:
+    build:
+      dockerfile: Dockerfile.gpu
+      args:
+        FILM_VULKAN: "0"
+    environment:
+      FILM_REQUIRE_GPU: gl
+      EGL_PLATFORM: surfaceless
+    devices:
+      - "${FILM_RENDER_NODE:-/dev/dri/renderD128}:${FILM_RENDER_NODE:-/dev/dri/renderD128}:rw"
+    group_add:
+      - "${FILM_RENDER_GID:?Set the numeric GID of the render node or run ./deploy.sh --docker --gpu dri}"

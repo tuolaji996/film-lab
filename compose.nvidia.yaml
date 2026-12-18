@@ -1,0 +1,18 @@
+# Requires NVIDIA Container Toolkit on the Docker host.
+services:
+  film-lab:
+    build:
+      dockerfile: Dockerfile.gpu
+      args:
+        FILM_VULKAN: "0"
+    environment:
+      FILM_REQUIRE_GPU: gl
+      NVIDIA_DRIVER_CAPABILITIES: graphics,utility,compute
+      EGL_PLATFORM: surfaceless
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
