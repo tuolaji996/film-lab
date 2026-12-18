@@ -100,6 +100,7 @@ class FilmApp
     case path
     when '/api/jobs'
       json(@queue.capabilities.merge('jobs' => @queue.jobs, 'free_gb' => @queue.free_gb,
+                                     'upload_bytes' => @queue.upload_bytes,
                                      'storage' => @queue.storage))
     when %r{\A/api/jobs/([0-9a-f]{32})/(video|download)\z}
       video(request, Regexp.last_match(1), Regexp.last_match(2))
@@ -153,9 +154,11 @@ class FilmApp
     name = File.basename(params.fetch('name', '').tr('\\', '/')).strip[0, 220]
     return error(400, '缺少檔名') if name.empty? || %w[. .. /].include?(name) || name.match?(/[[:cntrl:]]/)
     return error(415, '請選擇影片檔') unless request.media_type == 'application/octet-stream'
-    return error(400, '無法上傳空檔案') unless request.body
+    # The private Nginx proxy overwrites this header on every request.
+    path = request.get_header('HTTP_X_FILM_BODY')
+    return error(400, '無法上傳空檔案') if path.to_s.empty?
 
-    json(@queue.upload(name, options(params), request.body))
+    json(@queue.upload(name, options(params), path))
   end
 
   def video(request, key, action)

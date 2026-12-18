@@ -5,7 +5,7 @@ const preview = $('preview'), confirmDialog = $('confirm');
 const rows = new Map();
 const priority = ['gl', 'vk', 'fast', 'vsr'];
 let source, activeRequest, pendingDelete, refreshId = 0;
-let server = {}, connected, modes = [];
+let server = {}, connected, appliedRefresh = 0, modes = [];
 let uploadStep, uploadPercent, errorText;
 
 function error(message = '') {
@@ -130,6 +130,9 @@ editor.onsubmit = event => {
   if (activeRequest || !connected || !currentMode()) return;
   if (!source) return file.click();
   const fresh = source instanceof File;
+  if (fresh && source.size > server.upload_bytes) {
+    return error(() => translateMessage('空間不足，需保留至少 2 GiB', 'failed'));
+  }
   const params = new URLSearchParams({
     mode: currentMode(), face: $('face').checked,
     scale: editor.elements.scale.value, duration: editor.elements.range.value === '0' ? '0' : $('length').value,
@@ -313,14 +316,16 @@ async function refresh() {
     const response = await fetch('/api/jobs', {cache:'no-store'});
     if (!response.ok) throw new Error('offline');
     const data = await response.json();
-    if (id !== refreshId) return;
+    if (id < appliedRefresh) return;
+    appliedRefresh = id;
     const modesChanged = JSON.stringify(server.modes) !== JSON.stringify(data.modes);
     server = data;
     connected = true;
     if (modesChanged) setModes();
     renderJobs(server.jobs);
   } catch {
-    if (id !== refreshId) return;
+    if (id < appliedRefresh) return;
+    appliedRefresh = id;
     connected = false;
   }
   updateSettings();

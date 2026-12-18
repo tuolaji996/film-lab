@@ -83,9 +83,22 @@ class FilmQueue
     end
   end
 
-  def upload(name, opts, io)
+  def upload_bytes
+    [Storage.free(Storage::JOBS) - Storage::RESERVE, 0].max
+  end
+
+  def upload(name, opts, body)
+    dir = ENV.fetch('FILM_BUFFER_DIR')
+    unless File.dirname(body) == dir && /\A[0-9]{10,}\z/.match?(File.basename(body))
+      raise Error.new(400, '無法上傳空檔案')
+    end
     stage(opts) do |dest|
-      copy_upload(io, dest)
+      # Accept only Nginx temporary files on our private filesystem.
+      info = File.lstat(body)
+      raise Error.new(400, '無法上傳空檔案') unless info.file? && info.size.positive?
+      raise Error.new(413, NO_SPACE) if Storage.free(Storage::JOBS) < Storage::RESERVE
+
+      File.link(body, dest)
       name
     end
   end
@@ -191,19 +204,6 @@ class FilmQueue
         self.class.save(path, job.merge('status' => 'queued', 'detail' => '等待繼續修復'))
         @pending << path
       end
-    end
-  end
-
-  def copy_upload(io, dest)
-    raise Error.new(413, NO_SPACE) if io.respond_to?(:size) && io.size.to_i + Storage::RESERVE > Storage.free(Storage::JOBS)
-
-    File.open(dest, 'wbx', 0o600) do |file|
-      while (chunk = io.read(1024 * 1024)) && !chunk.empty?
-        raise Error.new(413, NO_SPACE) if chunk.bytesize + Storage::RESERVE > Storage.free(Storage::JOBS)
-
-        file.write(chunk)
-      end
-      raise Error.new(400, '無法上傳空檔案') if file.pos.zero?
     end
   end
 

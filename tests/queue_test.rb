@@ -2,7 +2,6 @@
 
 # Run with ruby tests/queue_test.rb. No network, video codecs or GPU required.
 require 'fileutils'
-require 'stringio'
 require 'timeout'
 require 'tmpdir'
 
@@ -84,10 +83,16 @@ Dir.mktmpdir('film-queue-') do |tmp|
     end
 
     options = { 'mode' => 'fast', 'face' => false, 'folder' => 'Cinéma 影片' }
-    upload = ->(name) { q.upload(name, options, StringIO.new('video')).fetch('id') }
-    rejects(400) { q.upload('empty', options, StringIO.new('')) }
-    rejects(400) { q.upload('wrong', options.merge('folder' => '../'), StringIO.new('a')) }
-    rejects(413) { q.upload('large', options, StringIO.new('x' * 1025)) }
+    ENV['FILM_BUFFER_DIR'] = tmp
+    body = File.join(tmp, '0000000001')
+    File.write(body, 'video')
+    upload = ->(name) { q.upload(name, options, body).fetch('id') }
+    empty = File.join(tmp, '0000000002')
+    File.write(empty, '')
+    rejects(400) { q.upload('empty', options, empty) }
+    rejects(400) { q.upload('wrong', options.merge('folder' => '../'), body) }
+    rejects(400) { q.upload('outside', options, '/etc/passwd') }
+    check(q.upload_bytes == 1024)
     rejects(404) { q.video('0' * 32) }
     rejects(404) { q.delete('..') }
     check(q.jobs.empty?)

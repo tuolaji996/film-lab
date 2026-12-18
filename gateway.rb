@@ -68,7 +68,10 @@ module Gateway
             proxy_set_header Host 127.0.0.1;
             proxy_set_header Authorization "";
             proxy_set_header Origin "";
-            proxy_request_buffering off;
+            client_body_in_file_only clean;
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            proxy_set_header X-Film-Body $request_body_file;
             proxy_buffering off;
             proxy_read_timeout 600s;
             proxy_send_timeout 600s;
@@ -87,14 +90,17 @@ module Gateway
     File.write(File.join(dir, 'nginx.conf'), nginx_config(dir))
     nginx = [ENV.fetch('FILM_NGINX', '/usr/sbin/nginx'), '-p', "#{dir}/",
              '-c', 'nginx.conf', '-g', 'daemon off; error_log stderr;']
-    system(*nginx, '-t', exception: true)
-    # Keep large request bodies on the private data volume, off the tmpfs.
+    # Nginx spools once on the private data volume. The queue hard-links
+    # that file before Nginx cleans it at the end of the request.
     uploads = File.join(ENV.fetch('FILM_DATA'), '.buffers')
     FileUtils.mkdir_p(uploads, mode: 0o700)
     raise 'Invalid buffer directory' if File.symlink?(uploads)
 
+    body = File.join(dir, 'body')
+    File.symlink(uploads, body)
+    system(*nginx, '-t', exception: true)
     socket = File.join(dir, 'api.sock')
-    pids << spawn({'TMPDIR' => uploads, 'RACK_ENV' => 'production'},
+    pids << spawn({'FILM_BUFFER_DIR' => body, 'TMPDIR' => uploads, 'RACK_ENV' => 'production'},
                   RbConfig.ruby, '-rpuma/cli', '-e', 'Puma::CLI.new(ARGV).run', '--',
                   '-C', '-', '-w', '0', '-t', '1:6', '-b', "unix://#{socket}", 'config.ru')
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 240
@@ -112,11 +118,11 @@ module Gateway
   ensure
     pids.reverse_each do |pid|
       Process.kill('TERM', pid)
-      100.times do
-        break if Process.waitpid(pid, Process::WNOHANG)
+      exited = 100.times.any? do
         sleep 0.1
+        Process.waitpid(pid, Process::WNOHANG)
       end
-      unless Process.waitpid(pid, Process::WNOHANG)
+      unless exited
         Process.kill('KILL', pid)
         Process.waitpid(pid)
       end
