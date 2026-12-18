@@ -1,0 +1,46 @@
+name: Check anonymous GPU pull
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Publish GPU image]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  pull:
+    if: github.repository == 'tuolaji996/film-lab' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pull anonymously and check the release revision
+        env:
+          IMAGE: ghcr.io/tuolaji996/film-lab
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          docker pull "$IMAGE:gpu"
+          version=$(docker inspect "$IMAGE:gpu" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for tag in latest "$version-gpu"; do
+            docker pull "$IMAGE:$tag"
+            test "$(docker inspect "$IMAGE:$tag" --format '{{.Id}}')" = "$(docker inspect "$IMAGE:gpu" --format '{{.Id}}')"
+          done
+          git fetch --depth=1 origin "refs/tags/$version"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(docker inspect "$IMAGE:gpu" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+      - name: Test the pulled image on a CPU-only runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -m 700 "$RUNNER_TEMP/data" "$RUNNER_TEMP/exports"
+          docker run -d --name film-test --init --user "$(id -u):$(id -g)" \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --cap-drop ALL --security-opt no-new-privileges \
+            -p 127.0.0.1:7865:8080 -e FILM_PUBLIC_PORT=7865 -e FILM_REQUIRE_GPU= \
+            -v "$RUNNER_TEMP/data:/data" -v "$RUNNER_TEMP/exports:/exports" ghcr.io/tuolaji996/film-lab:gpu
+          trap 'docker logs film-test; docker rm -f film-test' EXIT
+          curl -fsS --retry 12 --retry-delay 2 --retry-connrefused --retry-all-errors http://127.0.0.1:7865/api/jobs
+          python3 tests/smoke.py http://127.0.0.1:7865 --mode fast

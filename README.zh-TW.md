@@ -4,6 +4,18 @@
 
 在自己的 Linux 電腦上用瀏覽器修復老電影。上傳影片後，先試修五秒，確認畫質再用同一份原片處理全片。預設會把 640×360 放大為 1920×1080。4:3 老電影則輸出 1440×1080，保留原始比例。
 
+![映修完成五秒的 GPU 修復，佇列顯示 1080p 成品和預覽、下載、重新使用、刪除按鈕](docs/images/demo-zh-Hant.png)
+
+*使用 Radeon RX 6900 XT 的 FSRCNNX 將五秒測試影片從 360p 放大至 1080p，佇列顯示實際成品。*
+
+## Linux amd64 預建 GPU 映像
+
+```bash
+docker pull ghcr.io/tuolaji996/film-lab:gpu
+```
+
+依照 [Docker 指南](docs/docker.md#prebuilt-gpu-image) 選用 AMD、Intel、NVIDIA 或 Hyper-V GPU-PV 的啟動指令。宿主機需要對應驅動。[人像增強](docs/docker.md#optional-portrait-enhancement) 可另行安裝，限非商用。
+
 ## 快速開始
 
 在 Linux x86-64 上準備 Git 和 Python 3。原生部署會使用 `uv`，若尚未安裝，啟動程式會透過 Python 的 `venv` 和 pip 安裝。系統若沒有 Nginx，程式會嘗試用 APT 下載並解壓至本機專案目錄。首次安裝需要網路，影片處理全程在本機執行。
@@ -66,3 +78,20 @@ Hyper-V 使用者請先安裝[配套的 AMD GPU-PV 驅動程式](https://github.
 ## 自動壓縮
 
 所有引擎都會輸出固定幀率的 H.264 MP4，採用 libx264、CRF 21、fast 預設及 yuv420p。若有音訊，會將第一條音軌編碼為 128 kb/s 雙聲道 AAC。其餘音軌、字幕和章節不會保留。
+
+## 系統架構
+
+```mermaid
+flowchart TD
+    UI["瀏覽器 · web/"] --> N["Nginx · gateway.py"]
+    N --> Q["上傳與任務佇列 · server.py"]
+    Q --> W["render.py"]
+    W --> G["GPU 放大 · FSRCNNX / SRMD"]
+    W --> C["CPU 修復 · FFmpeg / RealBasicVSR"]
+    G --> F["選用人像增強 · CodeFormer"]
+    C --> F
+    F --> E["FFmpeg · H.264 MP4"]
+    E --> D["預覽與下載 · /exports"]
+```
+
+[網頁介面](web/) 透過 [Nginx](gateway.py) 將任務交給 [FastAPI](server.py)，[修復程式](render.py) 依序處理每筆任務。Docker 的[儲存模組](storage.py) 將上傳檔案和續跑進度存入 `/data`，完成的影片放在 `/exports`。

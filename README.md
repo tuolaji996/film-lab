@@ -4,6 +4,18 @@
 
 Restore old movies in your browser, on your own Linux machine. Upload a clip, preview five seconds, then reuse the same upload to process the full film. A 640×360 video becomes 1920×1080 by default. A 4:3 film stays 4:3 at 1440×1080.
 
+![Film Lab with a completed five-second 360p to 1080p GPU restoration and preview, download, reuse and delete controls](docs/images/demo-en.png)
+
+*A five-second test clip processed on a Radeon RX 6900 XT with FSRCNNX. The queue shows the 1080p result.*
+
+## GPU image for Linux amd64
+
+```bash
+docker pull ghcr.io/tuolaji996/film-lab:gpu
+```
+
+Use the [Docker guide](docs/docker.md#prebuilt-gpu-image) for the run command for AMD, Intel, NVIDIA or Hyper-V GPU-PV. You need the host driver. [Face enhancement](docs/docker.md#optional-portrait-enhancement) is a separate, noncommercial option.
+
 ## Quick start
 
 On Linux x86-64, start with Git and Python 3. Native setup uses `uv` or bootstraps it with Python’s `venv` and pip. It uses an installed Nginx or tries to unpack one locally with APT. The first setup needs internet access. Video processing runs locally.
@@ -66,3 +78,20 @@ For personal use, `./deploy.sh --docker --faces --face-threads 6` requests up to
 ## Automatic compression
 
 Every engine produces an MP4 with H.264 (libx264, CRF 21, fast preset, yuv420p) and the first audio track, if present, encoded as stereo AAC at 128 kb/s. Playback uses a constant frame rate. Additional audio tracks, subtitles and chapters are omitted.
+
+## How Film Lab works
+
+```mermaid
+flowchart TD
+    UI["Browser · web/"] --> N["Nginx · gateway.py"]
+    N --> Q["Upload and job queue · server.py"]
+    Q --> W["render.py"]
+    W --> G["GPU upscaling · FSRCNNX / SRMD"]
+    W --> C["CPU restoration · FFmpeg / RealBasicVSR"]
+    G --> F["Optional face enhancement · CodeFormer"]
+    C --> F
+    F --> E["FFmpeg · H.264 MP4"]
+    E --> D["Preview and download · /exports"]
+```
+
+The [web interface](web/) sends jobs to [FastAPI](server.py) through [Nginx](gateway.py). The [worker](render.py) runs one job at a time. [Storage](storage.py) keeps uploads and checkpoints in `/data` and finished videos in `/exports` inside Docker.

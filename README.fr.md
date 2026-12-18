@@ -4,6 +4,18 @@
 
 Restaurez vos anciens films dans un navigateur, sur votre propre machine Linux. Envoyez une vidéo, vérifiez cinq secondes du résultat, puis réutilisez la même source pour traiter le film entier. Par défaut, une vidéo de 640×360 passe à 1920×1080. Un film en 4:3 conserve ses proportions à 1440×1080.
 
+![Film Lab après la restauration de cinq secondes de vidéo sur GPU, avec aperçu et téléchargement du résultat en 1080p](docs/images/demo-fr.png)
+
+*Cet extrait de cinq secondes est passé de 360p à 1080p avec FSRCNNX sur une Radeon RX 6900 XT.*
+
+## Image GPU pour Linux amd64
+
+```bash
+docker pull ghcr.io/tuolaji996/film-lab:gpu
+```
+
+Consultez le [guide Docker](docs/docker.md#prebuilt-gpu-image) pour lancer le conteneur sur AMD, Intel, NVIDIA ou Hyper-V GPU-PV. Le pilote doit être installé sur l’hôte. La [restauration des visages](docs/docker.md#optional-portrait-enhancement) est une option à installer séparément, réservée à un usage non commercial.
+
 ## Démarrage rapide
 
 Sur Linux x86-64, installez Git et Python 3. En mode natif, le lanceur utilise `uv` ou l’installe avec `venv` et pip. Il utilise le Nginx du système ou tente d’en extraire une copie locale avec APT. La première installation nécessite Internet. Le traitement des vidéos reste local.
@@ -66,3 +78,20 @@ Pour un usage personnel, `./deploy.sh --docker --faces --face-threads 6` autoris
 ## Compression automatique
 
 Chaque moteur produit un MP4 en H.264 (libx264, CRF 21, préréglage fast, yuv420p) à fréquence d’images constante. La première piste audio, si elle existe, est encodée en AAC stéréo à 128 kbit/s. Les autres pistes audio, les sous-titres et les chapitres sont omis.
+
+## Architecture de Film Lab
+
+```mermaid
+flowchart TD
+    UI["Navigateur · web/"] --> N["Nginx · gateway.py"]
+    N --> Q["Envoi et file de traitement · server.py"]
+    Q --> W["render.py"]
+    W --> G["Mise à l’échelle sur GPU · FSRCNNX / SRMD"]
+    W --> C["Restauration sur CPU · FFmpeg / RealBasicVSR"]
+    G --> F["Visages en option · CodeFormer"]
+    C --> F
+    F --> E["FFmpeg · H.264 MP4"]
+    E --> D["Aperçu et téléchargement · /exports"]
+```
+
+L’[interface web](web/) transmet les tâches à [FastAPI](server.py) via [Nginx](gateway.py). Le [moteur de traitement](render.py) exécute une tâche à la fois. Dans Docker, le [gestionnaire de stockage](storage.py) conserve les sources et les points de reprise dans `/data` et les vidéos terminées dans `/exports`.
