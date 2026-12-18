@@ -76,7 +76,7 @@ def probe():
         small = (even(width*ratio),even(height*ratio))
         if min(small)<32:
             raise FilmError('影片長寬比超出範圍')
-        use_gpu = j['mode']=='fast' and s.cctx.name=='h264' and s.cctx.pix_fmt=='yuv420p' and rotation==0
+        use_gpu = j['mode']=='fast' and Path(os.environ.get('FILM_RENDER_NODE','/dev/dri/renderD128')).is_char_device() and s.cctx.name=='h264' and s.cctx.pix_fmt=='yuv420p' and rotation==0
         src = ['-protocol_whitelist','file','-f',c.format.name.split(',')[0],'-threads','2']
         sec = max(0,length-j['start'])
         if j['duration']:
@@ -152,7 +152,7 @@ def main():
         cmd += ['-t',str(max(.001,j['duration']-offset))]
     sample = small if neural else size
     def decode(hardware):
-        hw = ['-hwaccel','vaapi','-hwaccel_device','/dev/dri/renderD128','-hwaccel_output_format','vaapi'] if hardware else []
+        hw = ['-hwaccel','vaapi','-hwaccel_device',os.environ.get('FILM_RENDER_NODE','/dev/dri/renderD128'),'-hwaccel_output_format','vaapi'] if hardware else []
         scale = (f'scale_vaapi=w={w}:h={h},hwdownload,format=nv12' if hardware else
                  f'bwdif=mode=send_frame:deint=interlaced,scale={sample[0]}:{sample[1]}:flags=lanczos')
         filters = scale+f',setsar=1,fps={fps}'
@@ -177,7 +177,7 @@ def main():
         try:
             label = 'FSRCNNX · '+glai.renderer()
         except Exception as exc:
-            raise FilmError('無法使用 RX 6900 XT，請檢查本機圖形工作階段或改用快速修復') from exc
+            raise FilmError('無法使用 GPU，請檢查本機圖形工作階段或改用快速修復') from exc
     if j['mode']=='vk':
         from ncnn import gpu_superres
         label = 'SRMD · Vulkan · RX 6900 XT'

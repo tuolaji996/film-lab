@@ -7,6 +7,7 @@ services:
         FILM_VULKAN: "0"
     environment:
       FILM_REQUIRE_GPU: gl
+      FILM_RENDER_NODE: "${FILM_RENDER_NODE:-/dev/dri/renderD128}"
       EGL_PLATFORM: surfaceless
     devices:
       - "${FILM_RENDER_NODE:-/dev/dri/renderD128}:${FILM_RENDER_NODE:-/dev/dri/renderD128}:rw"

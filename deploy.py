@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import secrets
+import re
 import shutil
 import socket
 import subprocess as sp
@@ -100,6 +101,46 @@ def install(args, env):
     return python
 
 
+def docker_profile(args, env):
+    """Select a single GPU overlay on the local Linux Docker host."""
+    target = args.gpu
+    if args.vulkan:
+        target = 'hyperv'
+    elif not target and args.gl:
+        target = 'auto'
+    if not target:
+        return []
+    if target == 'auto':
+        if Path('/dev/dxg').is_char_device():
+            target = 'hyperv'
+        elif Path('/dev/nvidiactl').is_char_device():
+            target = 'nvidia'
+        else:
+            target = 'dri'
+    if target == 'hyperv':
+        required = ('/usr/lib/wsl/lib/libdxcore.so', '/usr/lib/wsl/lib/libd3d12.so',
+                    '/usr/lib/wsl/lib/libd3d12core.so')
+        if (not Path('/dev/dxg').is_char_device()
+                or not all(Path(f).is_file() for f in required)
+                or not Path('/usr/lib/wsl/drivers').is_dir()):
+            raise SystemExit('GPU-PV requires /dev/dxg, D3D12, DXCore and guest drivers. See gpu/README.md.')
+        # Explicit --gl skips Dozen and works without the RX 6900 XT SRMD worker.
+        env['FILM_VULKAN'] = '0' if args.gl else '1'
+        env['FILM_REQUIRE_GPU'] = 'gl' if args.gl else 'both'
+    elif target == 'dri':
+        nodes = sorted(Path('/dev/dri').glob('renderD*'))
+        node = Path(env.get('FILM_RENDER_NODE') or (nodes[0] if nodes else '/dev/dri/renderD128'))
+        if (not re.fullmatch(r'/dev/dri/renderD[0-9]+', str(node))
+                or node.is_symlink() or not node.is_char_device()):
+            raise SystemExit('No DRM render device. Set FILM_RENDER_NODE=/dev/dri/renderDNNN or omit --gpu.')
+        env['FILM_RENDER_NODE'] = str(node)
+        env['FILM_RENDER_GID'] = str(node.stat().st_gid)
+    elif target == 'nvidia' and not Path('/dev/nvidiactl').is_char_device():
+        raise SystemExit('NVIDIA driver missing. Check /dev/nvidiactl and NVIDIA Container Toolkit.')
+    print('Docker GPU profile:',target,flush=True)
+    return ['-f','compose.yaml','-f',f'compose.{target}.yaml']
+
+
 def main():
     os.umask(0o077)
     os.chdir(ROOT)
@@ -113,9 +154,17 @@ def main():
     parser.add_argument('--vsr', action='store_true',help='Install CPU RealBasicVSR and PyTorch')
     parser.add_argument('--gl', action='store_true',help='Install FSRCNNX for hardware OpenGL 4.3')
     parser.add_argument('--vulkan', action='store_true',help='Build experimental Hyper-V Dozen and SRMD, includes --gl')
+    parser.add_argument('--gpu', nargs='?', const='auto', choices=('auto','hyperv','dri','nvidia'),
+                        help='Enable Docker GPU compute (default profile selection: auto)')
+    parser.add_argument('--face-threads', type=int, default=os.environ.get('FILM_FACE_THREADS','0'),
+                        help='CPU thread limit for CodeFormer, 0 for automatic')
     args = parser.parse_args()
-    if args.docker and (args.gl or args.vulkan):
-        parser.error('Use native mode for GPU access.')
+    if args.face_threads < 0:
+        parser.error('--face-threads must be zero or positive.')
+    if args.gpu and not args.docker:
+        parser.error('--gpu selects Docker profiles. For native deployments use --gl or --vulkan.')
+    if args.docker and sum(map(bool, (args.gpu, args.gl, args.vulkan))) > 1:
+        parser.error('Select one of --gpu, --gl or --vulkan for Docker.')
     if args.docker and os.getuid() == 0:
         parser.error('Run the launcher as the unprivileged user who owns the data directories.')
     lan = args.lan is not None
@@ -131,6 +180,8 @@ def main():
                FILM_LAN=str(int(lan)), FILM_CONTAINER='0', FILM_UID=str(os.getuid()), FILM_GID=str(os.getgid()),
                FILM_FACES=str(int(args.faces)), FILM_VSR=str(int(args.vsr)), FILM_STORAGE_LABEL=str(output),
                OMP_NUM_THREADS='6', OMP_WAIT_POLICY='PASSIVE', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='6')
+    env['FILM_FACE_THREADS'] = str(args.face_threads)
+    profile = docker_profile(args,env) if args.docker else []
     if lan:
         env['FILM_AUTH_FILE'] = str(credentials(data))
     RUNTIME.mkdir(mode=0o700, exist_ok=True)
@@ -141,7 +192,7 @@ def main():
     port = select_port(host,args.port)
     env['FILM_PORT'] = env['FILM_PUBLIC_PORT'] = str(port)
     if args.docker:
-        run('docker','compose','up','-d','--build','--wait',env=env)
+        run('docker','compose',*profile,'up','-d','--build','--wait','--wait-timeout','210',env=env)
     url = f'http://{host}:{port}/'
     print(f'Film Lab   {url}\nMP4        {output}',flush=True)
     if not args.docker:

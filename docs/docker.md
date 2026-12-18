@@ -1,6 +1,8 @@
 # Docker deployment
 
-Film Lab runs Nginx and the local Python worker in one unprivileged Linux x86-64 container. The base image uses Python 3.12 on Debian slim. Docker Compose v2 publishes Nginx only. The worker listens on a private Unix socket. The default CPU mode uses FFmpeg from imageio-ffmpeg. Use the native Linux deployment for hardware acceleration, including the [Hyper-V AMD GPU-PV setup](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv).
+[Latest release](https://github.com/tuolaji996/film-lab/releases/latest)
+
+Film Lab runs Nginx and its Python worker in a single unprivileged Linux x86-64 container. Compose v2 publishes Nginx only. The worker listens on a private Unix socket. The default Debian image uses FFmpeg on CPU. The optional Ubuntu GPU image requires working drivers on the Docker host.
 
 ## One-command launcher
 
@@ -12,6 +14,32 @@ Run one of the following commands from the project directory with Python 3, Dock
 ```
 
 The launcher creates directories, selects a free port, builds the container, waits for its health check and prints the URL. In LAN mode it also prints where to find the generated login. Keep that file private and read the LAN precautions below. Add `--port 8765` to keep a fixed URL. Use `--faces` or `--vsr` to enable the optional models after reviewing their licences. Use `docker compose down` in the project directory to stop the container.
+
+## GPU deployment
+
+**Validation status for v1.0.0.** GitHub Actions [built and ran the GPU image](https://github.com/tuolaji996/film-lab/actions/runs/50259052302) on a CPU-only runner. In a separate test the exported image filesystem ran under Bubblewrap on a Hyper-V Ubuntu guest, with only the GPU device and read-only driver directories listed below. Both FSRCNNX and SRMD used a Radeon RX 6900 XT to restore 12 frames from 640×360 to 1920×1080 through Nginx. The tests also checked audio, HTTP range preview, download and deletion. Docker Engine with physical GPU access and other GPU models still need separate hardware validation.
+
+Choose one command. To request automatic detection, run `./deploy.sh --docker --gpu` (equivalent to `--gpu auto`). Detection checks `/dev/dxg` first, then NVIDIA, then DRI. GPU startup runs inference with the required models and stops on failure. Run `./deploy.sh --docker` to choose CPU mode explicitly.
+
+| Command | Hardware and requirements |
+| --- | --- |
+| `./deploy.sh --docker --gpu hyperv` | Ubuntu Hyper-V guest with Radeon RX 6900 XT GPU-PV. Requires both FSRCNNX OpenGL and SRMD Vulkan. Equivalent to `./deploy.sh --docker --vulkan`. |
+| `./deploy.sh --docker --gl` | OpenGL 4.3 and FSRCNNX only, including Hyper-V guests without Vulkan support. |
+| `./deploy.sh --docker --gpu dri` | Native Linux with AMD or Intel graphics. Exposes the first available render node, typically `/dev/dri/renderD128`. Set `FILM_RENDER_NODE` to select another node. The launcher supplies its group ID. |
+| `./deploy.sh --docker --gpu nvidia` | Native Linux with NVIDIA drivers and NVIDIA Container Toolkit configured for Docker. Requests one GPU for hardware OpenGL. |
+
+For Hyper-V, first install the [AMD GPU-PV driver](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv) and confirm D3D12 works in the guest. The [Hyper-V overlay](../compose.hyperv.yaml) passes only `/dev/dxg` as a GPU device and mounts `/usr/lib/wsl/lib` and `/usr/lib/wsl/drivers` read-only. See the [DRI](../compose.dri.yaml) and [NVIDIA](../compose.nvidia.yaml) overlays for the other host configurations.
+
+For an existing Hyper-V guest with the driver installed, start both GPU engines and optionally enable CPU portrait restoration for personal, noncommercial use:
+
+```bash
+./deploy.sh --docker --gpu hyperv --faces --face-threads 6
+docker compose logs --tail 80 film-lab
+```
+
+Look for both `gl inference verified` and `vk inference verified` with the correct adapter. To test actual output, install FFmpeg on the client, use the URL printed by the launcher and run `python3 tests/smoke.py URL --mode gl` and `python3 tests/smoke.py URL --mode vk`. For LAN mode add `--login /path/to/login.txt` and use only your own trusted server. The test uploads and removes its own synthetic clip.
+
+The GPU image builds Linux userspace libraries from the checked-in recipe. Drivers from the Windows host stay on the guest. The Hyper-V profile needs neither a desktop session nor a DRM render node. Its optional Fast mode uses CPU filters. The native [NVIDIA reservation](https://docs.docker.com/compose/how-tos/gpu-support/) uses [graphics driver capabilities](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/docker-specialized.html) for OpenGL. No profile accelerates CodeFormer or RealBasicVSR on the GPU.
 
 ## Direct Compose setup
 
@@ -46,6 +74,8 @@ echo "http://$(docker compose port film-lab 8080)/"
 The application refuses a non-loopback host without LAN mode and requires a nonempty password file for LAN mode. Keep your firewall restricted to trusted clients. To switch back to local access, run `unset FILM_HOST FILM_LAN FILM_PORT` and then `docker compose up --detach --wait`.
 
 ## Optional CPU models
+
+For personal use, run `./deploy.sh --docker --faces --face-threads 6` to request up to six CPU threads for CodeFormer. The default `0` chooses up to eight automatically. Both settings respect CPU affinity and cgroup quotas. This limit affects only CodeFormer inference, including when GPU upscaling is active. With direct Compose use `FILM_FACE_THREADS`. See [CPU limits and benchmarks](face-cpu.md).
 
 Review the [model sources and licences](models.md) before enabling extras. CodeFormer is restricted to noncommercial use. A build with optional models downloads and verifies their weights inside the image. Do not distribute that image without permission. Local weights and private job files are excluded from the build context.
 

@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate GPU and CPU Compose profiles
+        run: python3 tests/compose_profiles.py
       - name: Create private test directories and install FFmpeg
         run: |
           sudo apt-get update -qq
@@ -33,6 +35,10 @@ jobs:
           docker compose config --quiet
           docker compose up --build --detach --wait --wait-timeout 180
           test "$(docker compose exec -T film-lab id -u)" = "$(id -u)"
+      - name: Test thread limits and GPU startup policy inside the CPU container
+        run: |
+          docker compose exec -T film-lab python - < tests/test_faces.py
+          python3 -m unittest discover -s tests -p test_acceleration.py
       - name: Restore a synthetic video through the public HTTP interface
         run: |
           address="$(docker compose port film-lab 8080)"

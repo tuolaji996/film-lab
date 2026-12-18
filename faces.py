@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from threading import local
 import os
+import sys
 
 import cv2
 import numpy as np
@@ -27,11 +28,64 @@ _MASK = np.clip((1 - _RADIUS) / 0.52, 0, 1).astype(np.float32)
 _MASK = _MASK ** 2 * (3 - 2 * _MASK) * 0.66
 
 
+def _cpu_quotas(root=Path('/sys/fs/cgroup'), membership=Path('/proc/self/cgroup')):
+    """Read visible Linux CPU limits, including parent slices and Docker's cgroup root."""
+    try:
+        groups = membership.read_text().splitlines()
+    except OSError:
+        groups = []
+    # A container may mount only its own cgroup. Always check the mount root.
+    paths = {root}
+    for line in groups:
+        parts = line.split(':', 2)
+        if len(parts) != 3:
+            continue
+        _, controllers, path = parts
+        if controllers and 'cpu' not in controllers.split(','):
+            continue
+        relative = Path(path.lstrip('/'))
+        if '..' in relative.parts:
+            continue
+        mounts = [root] if not controllers else [root/'cpu', root/'cpu,cpuacct', root/'cpuacct,cpu']
+        for mount in mounts:
+            if not mount.is_dir():
+                continue
+            current = mount / relative
+            paths.add(current)
+            while current != mount:
+                current = current.parent
+                paths.add(current)
+    for path in paths:
+        try:
+            if (path/'cpu.max').is_file():  # cgroup v2
+                quota, period = map(int, (path/'cpu.max').read_text().split())
+            else:  # cgroup v1
+                quota = int((path/'cpu.cfs_quota_us').read_text())
+                period = int((path/'cpu.cfs_period_us').read_text())
+            if quota > 0 and period > 0:
+                yield max(1, quota // period)
+        except (OSError, ValueError):  # Unlimited, missing or unreadable
+            continue
+
+
+def face_threads():
+    """Cap one shared ONNX inference pool by CPU affinity, quota and user preference."""
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cpus = os.cpu_count() or 1
+    requested = int(os.environ.get('FILM_FACE_THREADS', '0'))
+    if requested < 0:
+        raise ValueError('FILM_FACE_THREADS must be 0 (auto) or a positive integer')
+    return max(1, min(cpus, requested or 8, *_cpu_quotas()))
+
+
 @lru_cache(maxsize=1)
 def _session():
     import onnxruntime as ort
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 4
+    opts.intra_op_num_threads = face_threads()
+    print(f"CodeFormer CPU: {opts.intra_op_num_threads} intra-op thread(s)", file=sys.stderr, flush=True)
     opts.inter_op_num_threads = 1
     opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
     return ort.InferenceSession(str(_MODELS / "codeformer.onnx"), opts,

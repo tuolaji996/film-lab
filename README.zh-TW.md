@@ -1,6 +1,6 @@
 # 映修 · Film Lab
 
-[English](README.md) · [Français](README.fr.md) · **繁體中文**
+[English](README.md) · [Français](README.fr.md) · **繁體中文** · [最新版本](https://github.com/tuolaji996/film-lab/releases/latest)
 
 在自己的 Linux 電腦上用瀏覽器修復老電影。上傳影片後，先試修五秒，確認畫質再用同一份原片處理全片。預設會把 640×360 放大為 1920×1080。4:3 老電影則輸出 1440×1080，保留原始比例。
 
@@ -44,18 +44,24 @@ cd film-lab
 | Linux x86-64 原生部署 | 已在 Ubuntu 26.04 測試 CPU 處理。部分 H.264 片源可用 VA-API 硬體解碼與縮放。 |
 | Windows 11 主機、Hyper-V、Ubuntu 26.04 客體、AMD Radeon RX 6900 XT 16 GB | 已實測 GPU-PV。FSRCNNX 透過 D3D12 執行 OpenGL，SRMD 使用 NCNN 和實驗性的 Mesa Dozen Vulkan 運算。 |
 | 其他支援 OpenGL 4.3 的顯示卡 | FSRCNNX 會檢查 EGL 或 GLX 硬體加速。其他顯卡型號、WSL 和 PCI 直通尚未驗證。SRMD 目前限定 RX 6900 XT。 |
-| Docker Compose | 使用 CPU 處理。若要用 GPU，請選 Linux 原生部署。 |
+| Docker Compose | 預設使用 CPU，可選 GPU 設定。Docker Engine 的 GPU 硬體端到端測試尚未完成。 |
 
 Hyper-V 使用者請先安裝[配套的 AMD GPU-PV 驅動程式](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv)。使用 `--vulkan` 前請先確認 [GPU 編譯需求](gpu/README.md)。此方案透過 D3D12 運算，無須 ROCm。
 
 | 選用參數 | 安裝內容 |
 | --- | --- |
-| `--gl` | 使用硬體 OpenGL 的 [FSRCNNX](glai/README.md)，限原生部署。 |
-| `--vulkan` | 包含 `--gl`，並在 Hyper-V 客體內編譯專用 Dozen 及 [SRMD](ncnn/README.md)，限原生部署。 |
+| `--gl` | 使用硬體 OpenGL 的 [FSRCNNX](glai/README.md)。Docker 下只啟用 OpenGL，包含 Hyper-V 環境。 |
+| `--vulkan` | 原生部署會編譯 Dozen 和 [SRMD](ncnn/README.md)，並包含 `--gl`。Docker 下等同 `--gpu hyperv`。 |
 | `--vsr` | [RealBasicVSR](vsr_vendor/README.md) 搭配 CPU 版 PyTorch。利用前後畫格修復，每幀可能耗時數秒。 |
 | `--faces` | 使用 CPU 執行 YuNet 和 CodeFormer。**限非商用。** 請參閱[模型來源與授權](docs/models.md)。 |
 
 參數可依需求搭配，例如個人非商用可執行 `./deploy.sh --gl --faces`。神經網路以低解析度影片為主，較大的輸入畫面可能先縮小再處理。請保留原片作為存檔。
+
+### Docker 顯示卡與人像處理
+
+執行 `./deploy.sh --docker --gpu` 自動偵測，也可指定 `--gpu hyperv`、`--gpu nvidia` 或 `--gpu dri`。程式會依序檢查 Hyper-V、NVIDIA、AMD 或 Intel 的 DRI 裝置。請先在主機安裝驅動程式。Hyper-V 預設需要 OpenGL 和 Vulkan，若只需 OpenGL，可改用 `./deploy.sh --docker --gl`。必要模型的推論測試失敗時，服務會停止啟動。NVIDIA 顯示卡需要 NVIDIA Container Toolkit。AMD 或 Intel 可透過 `FILM_RENDER_NODE` 指定裝置。詳見 [Docker 指南](docs/docker.md)。
+
+個人非商用可執行 `./deploy.sh --docker --faces --face-threads 6`，讓 CodeFormer 最多使用 6 條 CPU 執行緒。這項設定只影響人像增強。預設值 `0` 會自動選擇執行緒數。原生和 Docker 部署都會遵守 CPU 親和性及 cgroup 配額限制。
 
 ## 自動壓縮
 

@@ -119,7 +119,7 @@ def main():
         subprocess.run(args+['-t'], check=True)
         with child([sys.executable,'-m','uvicorn','server:app','--uds',temp+'/api.sock',
                     '--no-proxy-headers','--no-access-log']) as api:
-            for _ in range(300):
+            for _ in range(2400):
                 if (folder/'api.sock').exists():
                     break
                 if api.poll() is not None:

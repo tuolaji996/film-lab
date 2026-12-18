@@ -38,3 +38,40 @@ def capabilities():
     faces = all((weights/f).is_file() for f in ('codeformer.onnx','face_detection_yunet_2023mar.onnx'))
     return dict(modes=modes, gpu='RX 6900 XT' if '6900 XT' in name else name,
                 face_available=faces and find_spec('onnxruntime') is not None)
+
+
+def verify_acceleration():
+    """Make explicit GPU requests a startup requirement before accepting any job."""
+    requested = os.environ.get('FILM_REQUIRE_GPU','')
+    if not requested:
+        return
+    expected = {'gl': ('gl',), 'vk': ('vk',), 'both': ('gl','vk')}.get(requested)
+    if not expected:
+        raise RuntimeError('Invalid FILM_REQUIRE_GPU: choose gl, vk or both')
+    info = capabilities()
+    for mode in expected:
+        if mode not in info['modes']:
+            raise RuntimeError(f'Required {mode} device not available. Check driver mounts, '
+                               'graphics support and device permissions. See docs/docker.md.')
+        # Test the actual model and read back its output, not just the adapter name.
+        subprocess.run([sys.executable, str(ROOT/'capabilities.py'), mode],
+                       cwd=ROOT, timeout=90, check=True)
+        print(f"Film Lab: {mode} inference verified on {info['gpu']}", flush=True)
+
+
+def test_frame(mode):
+    import numpy as np
+    if mode == 'gl':
+        from glai import restore
+    elif mode == 'vk':
+        from ncnn.gpu_superres import restore
+    else:
+        raise ValueError('Unknown GPU model')
+    sample = np.random.default_rng(22).integers(0, 256, size=(48,80,3), dtype=np.uint8)
+    result, = restore([sample], (240,144))
+    if result.shape != (144,240,3) or result.dtype != np.uint8 or result.std() < 4:
+        raise RuntimeError(f'{mode} produced invalid output')
+
+
+if __name__ == '__main__':
+    test_frame(sys.argv[1])

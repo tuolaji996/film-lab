@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from capabilities import capabilities
+from capabilities import capabilities, verify_acceleration
 import storage
 from storage import ROOT, JOBS, EXPORT, RESERVE
 
@@ -84,6 +84,7 @@ async def run_queue():
 
 @asynccontextmanager
 async def lifespan(app):
+    verify_acceleration()
     storage.setup()
     lease = os.open(JOBS/".worker.lock", os.O_CREAT|os.O_WRONLY|os.O_NOFOLLOW, 0o600)
     fcntl.flock(lease, fcntl.LOCK_EX|fcntl.LOCK_NB)

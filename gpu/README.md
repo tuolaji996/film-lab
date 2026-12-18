@@ -2,7 +2,7 @@
 
 The validated configuration is a Windows 11 host with a Radeon RX 6900 XT (16 GB) and an Ubuntu 26.04 x86-64 Hyper-V guest. The [companion GPU-PV driver and setup guide](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv) must first make the GPU available inside the guest. Check that `/dev/dxg` is accessible and D3D12 and DXCore work. A guest showing only Microsoft Basic Render Driver in PCI listings may still have working GPU-PV.
 
-[FSRCNNX](../glai/README.md) uses OpenGL through Mesa D3D12 and can run without the optional Vulkan build. [SRMD](../ncnn/README.md) uses a local NCNN executable and Mesa Dozen. The SRMD worker checks the AMD vendor and RX 6900 XT model. Other GPU models, WSL, PCI passthrough and GPU-enabled Docker configurations are unverified. This setup does not install ROCm or accelerate RealBasicVSR or CodeFormer.
+[FSRCNNX](../glai/README.md) uses OpenGL through Mesa D3D12 and can run without the optional Vulkan build. [SRMD](../ncnn/README.md) uses a local NCNN executable and Mesa Dozen. The SRMD worker checks the AMD vendor and RX 6900 XT model. For containers use the [Docker GPU profiles and validation notes](../docs/docker.md). Other GPU models, WSL and PCI passthrough are unverified. This setup does not install ROCm or accelerate RealBasicVSR or CodeFormer.
 
 ## Build the optional SRMD runtime
 

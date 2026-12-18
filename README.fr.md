@@ -1,6 +1,6 @@
 # Film Lab · 映修
 
-[English](README.md) · **Français** · [繁體中文](README.zh-TW.md)
+[English](README.md) · **Français** · [繁體中文](README.zh-TW.md) · [Dernière version](https://github.com/tuolaji996/film-lab/releases/latest)
 
 Restaurez vos anciens films dans un navigateur, sur votre propre machine Linux. Envoyez une vidéo, vérifiez cinq secondes du résultat, puis réutilisez la même source pour traiter le film entier. Par défaut, une vidéo de 640×360 passe à 1920×1080. Un film en 4:3 conserve ses proportions à 1440×1080.
 
@@ -44,18 +44,24 @@ Les **Réglages avancés** permettent de choisir un moteur installé, une sortie
 | Linux x86-64 en mode natif | Traitement sur processeur testé sous Ubuntu 26.04. Le décodage et la mise à l’échelle par VA-API sont possibles pour certaines sources H.264. |
 | Hôte Windows 11, Hyper-V, invité Ubuntu 26.04, AMD Radeon RX 6900 XT 16 Go | Testé avec GPU-PV. FSRCNNX utilise OpenGL via D3D12. SRMD utilise NCNN et le calcul Vulkan expérimental de Mesa Dozen. |
 | Autres GPU compatibles OpenGL 4.3 | FSRCNNX détecte l’accélération matérielle via EGL ou GLX. Les autres modèles, WSL et le passage direct PCI restent à vérifier. Le moteur SRMD cible la RX 6900 XT. |
-| Docker Compose | Traitement sur processeur. Pour utiliser le GPU, choisissez le mode natif sous Linux. |
+| Docker Compose | Processeur par défaut. Les configurations GPU sont disponibles, mais leur fonctionnement de bout en bout sur Docker Engine reste à vérifier. |
 
 Sous Hyper-V, installez d’abord le [pilote AMD GPU-PV associé](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv). Vérifiez les [prérequis de compilation](gpu/README.md) avant d’utiliser `--vulkan`. Cette configuration s’appuie sur D3D12 et fonctionne sans ROCm.
 
 | Option | Composants installés |
 | --- | --- |
-| `--gl` | [FSRCNNX](glai/README.md) avec accélération matérielle OpenGL. Mode natif uniquement. |
-| `--vulkan` | Inclut `--gl` et compile une copie locale de Dozen et [SRMD](ncnn/README.md) dans l’invité Hyper-V. Mode natif uniquement. |
+| `--gl` | [FSRCNNX](glai/README.md) avec accélération matérielle OpenGL. Sous Docker, active uniquement OpenGL, y compris sous Hyper-V. |
+| `--vulkan` | En mode natif, compile Dozen et [SRMD](ncnn/README.md) et inclut `--gl`. Sous Docker, équivaut à `--gpu hyperv`. |
 | `--vsr` | [RealBasicVSR](vsr_vendor/README.md) avec PyTorch sur processeur. Le traitement des images voisines peut prendre plusieurs secondes par image. |
 | `--faces` | YuNet et CodeFormer sur processeur. **Usage non commercial uniquement.** Consultez les [sources et licences des modèles](docs/models.md). |
 
 Combinez les options selon vos besoins, par exemple `./deploy.sh --gl --faces` pour un usage personnel. Les réseaux de neurones ciblent les vidéos de basse résolution et peuvent réduire la taille des images avant traitement. Conservez l’original pour vos archives.
+
+### GPU sous Docker et traitement des visages
+
+Lancez `./deploy.sh --docker --gpu` pour la détection automatique, ou précisez `--gpu hyperv`, `--gpu nvidia` ou `--gpu dri`. La détection vérifie successivement Hyper-V, NVIDIA et DRI pour AMD ou Intel. Installez les pilotes sur l’hôte. Hyper-V exige OpenGL et Vulkan, sauf avec `./deploy.sh --docker --gl`. Si le test d’un modèle requis échoue, le démarrage est interrompu. Les GPU NVIDIA exigent NVIDIA Container Toolkit. Pour AMD ou Intel, sélectionnez le périphérique avec `FILM_RENDER_NODE`. Voir le [guide Docker](docs/docker.md).
+
+Pour un usage personnel, `./deploy.sh --docker --faces --face-threads 6` autorise jusqu’à six fils d’exécution sur le processeur pour CodeFormer uniquement. La valeur par défaut `0` active le réglage automatique. L’affinité processeur et les quotas cgroup s’appliquent en mode natif et sous Docker.
 
 ## Compression automatique
 
