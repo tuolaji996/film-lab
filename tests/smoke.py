@@ -18,6 +18,7 @@ def main():
     p.add_argument('url')
     p.add_argument('--login', type=Path, help='Local login.txt, only for an authenticated LAN deployment')
     p.add_argument('--mode', default='auto')
+    p.add_argument('--faces', action='store_true', help='Exercise first-use portrait model installation (noncommercial)')
     args = p.parse_args()
     base = args.url.rstrip('/')
     headers = {'Origin':base}
@@ -44,7 +45,7 @@ def main():
             assert e.code == 400
         else:
             raise AssertionError('Invalid folder accepted')
-        settings = dict(name='test.mp4',folder='Cinéma 測試',mode=args.mode)
+        settings = dict(name='test.mp4',folder='Cinéma 測試',mode=args.mode,face=int(args.faces))
         task=json.load(call('?'+urlencode(settings),'POST',payload,hi))
         key=task['id']
         try:
@@ -56,6 +57,8 @@ def main():
             assert job['status']=='done', job
             assert (job['width'],job['height'],job['frames']) == (1920,1080,12)
             assert job['folder']==settings['folder']
+            if args.faces:
+                assert job['face'] and json.load(call())['face_ready']
             preview=call('/'+key+'/video',extra={'Range':'bytes=0-15'})
             assert preview.status==206 and len(preview.read())==16
             download=call('/'+key+'/download')

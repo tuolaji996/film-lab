@@ -36,21 +36,19 @@ ARG FILM_VSR=0
 RUN case "$FILM_VSR" in 1) uv pip install --only-binary=:all: -r requirements-vsr.txt ;; 0) : ;; *) exit 2 ;; esac
 COPY scripts/setup-models.py scripts/
 COPY vsr_vendor/ vsr_vendor/
-ARG FILM_FACES=0
 RUN set -eu; mkdir -p models; set -- --gl; \
-    case "$FILM_FACES" in 1) set -- "$@" --faces ;; 0) : ;; *) exit 2 ;; esac; \
     if [ "$FILM_VSR" = 1 ]; then set -- "$@" --vsr; fi; \
     python scripts/setup-models.py "$@"; chmod -R a+rX /opt models glai
 
 FROM ubuntu-base AS runtime
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        nginx ca-certificates libgomp1 libstdc++6 libglib2.0-0t64 libglvnd0 libopengl0 \
+        nginx ruby puma ruby-rack ca-certificates libgomp1 libstdc++6 libglib2.0-0t64 libglvnd0 libopengl0 \
         libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libvulkan1 \
         mesa-libgallium mesa-va-drivers libva2 libva-drm2 libdrm2 libexpat1 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /usr/lib/wsl/lib /usr/lib/wsl/drivers \
     && install -d -o 1000 -g 1000 /data /exports
-ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     OMP_NUM_THREADS=6 OMP_WAIT_POLICY=PASSIVE OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=6 \
     HOME=/tmp XDG_CACHE_HOME=/tmp/.cache LD_LIBRARY_PATH=/usr/lib/wsl/lib \
     FILM_CONTAINER=1 FILM_PORT=8080 FILM_DATA=/data FILM_EXPORT=/exports \
@@ -63,12 +61,14 @@ COPY --from=compute /out/ ./
 COPY glai/ glai/
 COPY ncnn/ ncnn/
 COPY vsr_vendor/ vsr_vendor/
-COPY faces.py vsr.py render.py server.py gateway.py storage.py capabilities.py ./
+COPY address.rb healthcheck.rb gateway.rb server.rb queue.rb storage.rb face_models.rb config.ru ./
+COPY faces.py vsr.py render.py storage.py capabilities.py ./
 COPY web/ web/
 RUN chmod -R a+rX /app
 USER 1000:1000
+RUN ruby -rpuma/cli -rrack -r./server -r./queue -e "abort unless Rack.release"
 RUN python -c "import av, cv2, glai, imageio_ffmpeg, onnxruntime; print(imageio_ffmpeg.get_ffmpeg_version())"
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=3 \
-    CMD python -c "import os,http.client; host=os.environ['FILM_HOST']; port=os.environ['FILM_PUBLIC_PORT']; authority=host+':'+(port if port!='0' else '8080'); c=http.client.HTTPConnection('127.0.0.1',8080,timeout=8); c.request('GET','/api/jobs',headers={'Host':authority}); raise SystemExit(c.getresponse().status not in (200,401))"
-CMD ["python", "gateway.py"]
+    CMD ["ruby", "healthcheck.rb"]
+CMD ["ruby", "gateway.rb"]

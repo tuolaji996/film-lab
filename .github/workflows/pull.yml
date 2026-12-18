@@ -44,3 +44,8 @@ jobs:
           trap 'docker logs film-test; docker rm -f film-test' EXIT
           curl -fsS --retry 12 --retry-delay 2 --retry-connrefused --retry-all-errors http://127.0.0.1:7865/api/jobs
           python3 tests/smoke.py http://127.0.0.1:7865 --mode fast
+          test ! -e "$RUNNER_TEMP/data/models/codeformer.onnx"
+          python3 tests/smoke.py http://127.0.0.1:7865 --mode fast --faces
+          test -s "$RUNNER_TEMP/data/models/codeformer.onnx"
+          docker restart film-test
+          curl -fsS --retry 12 --retry-delay 2 --retry-connrefused --retry-all-errors http://127.0.0.1:7865/api/jobs | jq -e '.face_ready'

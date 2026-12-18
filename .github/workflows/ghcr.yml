@@ -37,7 +37,7 @@ jobs:
       - name: Build Linux amd64 GPU runtime
         run: |
           docker build -f Dockerfile.gpu --platform linux/amd64 \
-            --build-arg FILM_VULKAN=1 --build-arg FILM_FACES=0 --build-arg FILM_VSR=0 \
+            --build-arg FILM_VULKAN=1 --build-arg FILM_VSR=0 \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             --label "org.opencontainers.image.version=$VERSION" \

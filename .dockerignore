@@ -5,8 +5,6 @@
 !.dockerignore
 !requirements.txt
 !requirements-vsr.txt
-!server.py
-!gateway.py
 !render.py
 !faces.py
 !vsr.py
@@ -49,3 +47,12 @@ gpu/**
 !gpu/probe.comp
 !gpu/test-compute
 !gpu/with-vulkan
+
+!address.rb
+!gateway.rb
+!server.rb
+!queue.rb
+!storage.rb
+!face_models.rb
+!config.ru
+!healthcheck.rb

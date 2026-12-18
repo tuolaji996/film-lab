@@ -17,7 +17,7 @@ import sys
 import cv2
 import numpy as np
 
-_MODELS = Path(os.environ.get("FILM_MODEL_ROOT", Path(__file__).resolve().parent / "models"))
+_MODELS = Path(os.environ.get("FILM_FACE_MODEL_ROOT") or os.environ.get("FILM_MODEL_ROOT", Path(__file__).resolve().parent / "models"))
 _THREAD = local()
 # FFHQ five-point template, eye centres, nose and mouth corners.
 _REFERENCE = np.float32([[192.98, 239.95], [318.90, 240.19], [256.63, 314.02],

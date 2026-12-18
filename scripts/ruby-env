@@ -1,0 +1,36 @@
+# Sourced from the Film Lab root directory. No system installations or sudo.
+film_ruby_check='abort if RUBY_VERSION < "3.1"; require "rack"; require "puma"'
+case " $* " in
+    *" --docker "*) film_ruby_check='abort if RUBY_VERSION < "3.1"' ;;
+esac
+if command -v ruby >/dev/null && ruby -e "$film_ruby_check" 2>/dev/null; then
+    return 0
+fi
+film_ruby_root="$PWD/.runtime/ruby"
+if [ ! -x "$film_ruby_root/usr/bin/ruby" ]; then
+    command -v apt-get >/dev/null || { echo "Install Ruby >= 3.1 with Puma and Rack or use the GHCR image." >&2; exit 1; }
+    film_ruby_pkg=$(apt-cache depends ruby | sed -n 's/^ *Depends: \(ruby[0-9][.][0-9]*\)$/\1/p' | head -1)
+    [ -n "$film_ruby_pkg" ] || { echo "Install Ruby, Puma and Rack or use the GHCR image." >&2; exit 1; }
+    mkdir -p .runtime
+    (
+        stage=$(mktemp -d "$PWD/.runtime/ruby-XXXXXX")
+        trap 'rm -rf -- "$stage"' EXIT
+        cd "$stage"
+        apt-get download "$film_ruby_pkg" "lib$film_ruby_pkg" ruby-rack puma ruby-nio4r ruby-ruby2-keywords ruby-did-you-mean ruby-csv || exit 1
+        mkdir extracted
+        for pkg in ./*.deb; do dpkg-deb -x "$pkg" extracted || exit 1; done
+        ln -s "$film_ruby_pkg" extracted/usr/bin/ruby
+        mv -T extracted "$film_ruby_root"
+    ) || { echo "Install Ruby, Puma and Rack or use the GHCR image." >&2; exit 1; }
+fi
+film_lib="$film_ruby_root/usr/lib/x86_64-linux-gnu"
+PATH="$film_ruby_root/usr/bin:$PATH"
+LD_LIBRARY_PATH="$film_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+for dir in "$film_ruby_root"/usr/lib/ruby/[0-9]* "$film_lib"/ruby/[0-9]* \
+           "$film_ruby_root"/usr/lib/ruby/vendor_ruby/* "$film_lib"/ruby/vendor_ruby/* \
+           "$film_lib"/rubygems-integration/*/gems/*/lib "$film_lib"/rubygems-integration/*/extensions/*/*/* \
+           "$film_ruby_root"/usr/share/rubygems-integration/all/gems/*/lib; do
+    if [ -d "$dir" ]; then RUBYLIB="$dir${RUBYLIB:+:$RUBYLIB}"; fi
+done
+export PATH RUBYLIB LD_LIBRARY_PATH
+ruby -e "$film_ruby_check" || exit 1

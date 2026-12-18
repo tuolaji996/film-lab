@@ -69,6 +69,11 @@ const dictionary = {
   elapsed: ['耗時 {0}', 'Elapsed {0}', 'Temps écoulé {0}'],
   enhancements: ['人臉增強 {0} 次', 'Face enhancements · {0}', 'Retouches de visages · {0}'],
   noFaces: ['未偵測到人臉', 'No faces detected', 'Aucun visage détecté'],
+  faceFirstUse: ['首次修復時會自動下載約 360 MiB 的模型，之後可離線使用。', 'The first job downloads about 360 MiB of models for offline reuse.', 'Le premier traitement télécharge environ 360 Mio de modèles réutilisables hors ligne.'],
+  face_download: ['正在下載人像模型', 'Downloading face models', 'Téléchargement des modèles de visages'],
+  face_download_failed: ['人像模型下載失敗，請檢查伺服器網路後重新使用原片。', 'Model download failed. Check the server connection and reuse the source.', 'Échec du téléchargement. Vérifiez la connexion du serveur et réutilisez la source.'],
+  face_integrity: ['人像模型驗證失敗，已停止修復。請重試。', 'Model verification failed. Please retry.', 'Échec de la vérification du modèle. Réessayez.'],
+  face_space: ['人像模型空間不足，請保留至少 2.4 GiB 後重試。', 'Free at least 2.4 GiB for face models and retry.', 'Libérez au moins 2,4 Gio pour les modèles et réessayez.'],
   faceTip: ['人像增強較慢，可能改變五官，限非商用。', 'Slower processing. May change facial features. Noncommercial use only.', 'Traitement plus lent pouvant modifier les traits du visage. Usage non commercial uniquement.'],
   vsrTip: ['多幀推論使用 CPU，每幀可能需數秒，建議先試修。', 'Multi-frame restoration on CPU may take several seconds per frame. Try a short clip first.', 'La restauration multi-image sur CPU peut prendre plusieurs secondes par image. Faites un essai court.'],
   vkTip: ['Vulkan 使用實驗性驅動，建議先試修 5 秒。', 'Vulkan support is experimental. Try a 5-second clip first.', 'La prise en charge de Vulkan est expérimentale. Testez d’abord un extrait de 5 secondes.'],
@@ -131,6 +136,9 @@ function t(key, ...args) {
 }
 function translateMessage(text, fallback) {
   if (typeof text !== 'string' || !text) return t(fallback);
+  const fetching = text.match(/^face_download(?::(\d+))?$/);
+  if (fetching) return t('face_download') + (fetching[1] ? ' · ' + fetching[1] + '%' : '');
+  if (['face_download_failed','face_integrity','face_space'].includes(text)) return t(text);
   if (text === '資料夾名稱無效') return t('invalidFolder');
   const frames = text.match(/^多幀修復中 · 第 (\d+)–(\d+) 幀$/);
   if (frames) return t('frames', frames[1], frames[2]);

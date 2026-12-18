@@ -35,9 +35,8 @@ def capabilities():
     modes.append('fast')
     if (weights/'realbasicvsr_ema.pt').is_file() and find_spec('torch'):
         modes.append('vsr')
-    faces = all((weights/f).is_file() for f in ('codeformer.onnx','face_detection_yunet_2023mar.onnx'))
     return dict(modes=modes, gpu='RX 6900 XT' if '6900 XT' in name else name,
-                face_available=faces and find_spec('onnxruntime') is not None)
+                face_available=find_spec('onnxruntime') is not None)
 
 
 def verify_acceleration():
@@ -56,7 +55,7 @@ def verify_acceleration():
         # Test the actual model and read back its output, not just the adapter name.
         subprocess.run([sys.executable, str(ROOT/'capabilities.py'), mode],
                        cwd=ROOT, timeout=90, check=True)
-        print(f"Film Lab: {mode} inference verified on {info['gpu']}", flush=True)
+        print(f"Film Lab: {mode} inference verified on {info['gpu']}", file=sys.stderr, flush=True)
 
 
 def test_frame(mode):
@@ -74,4 +73,9 @@ def test_frame(mode):
 
 
 if __name__ == '__main__':
-    test_frame(sys.argv[1])
+    if sys.argv[1] == '--json':
+        import json
+        verify_acceleration()
+        print(json.dumps(capabilities()))
+    else:
+        test_frame(sys.argv[1])

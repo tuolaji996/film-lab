@@ -49,6 +49,7 @@ function updateSettings() {
   if (noFace) $('face').checked = false;
   $('noFace').hidden = !noFace;
   $('faceWarning').hidden = !$('face').checked;
+  $('faceWarning').textContent = t('faceTip') + (server.face_ready === false ? ' ' + t('faceFirstUse') : '');
   $('submit').disabled = !!activeRequest || !mode || !connected;
   const scale = editor.elements.scale.value;
   $('summary').textContent = (mode ? t($('mode').value) : t('unavailable')) +
@@ -238,7 +239,8 @@ function updateRow(row, job) {
   state.className = job.status === 'error' ? 'failed' : 'state';
   const details = [done ? t('done') : running && job.engine === job.detail
     ? t('running') : translateMessage(job.detail, job.status)];
-  if (running) {
+  const fetching = running && /^face_download(?::\d+)?$/.test(job.detail);
+  if (running && !fetching) {
     details.push(Math.floor(job.progress || 0) + '%');
     const total = job.seconds * job.fps;
     if (job.frames >= 8 && total > job.frames && job.elapsed > 10) {
@@ -256,7 +258,9 @@ function updateRow(row, job) {
   }
   state.textContent = details.filter(Boolean).join(' · ');
   row.querySelector('progress').hidden = !running;
-  row.querySelector('progress').value = job.progress || 0;
+  const bar = row.querySelector('progress');
+  if (fetching && !job.detail.includes(':')) bar.removeAttribute('value');
+  else bar.value = fetching ? Number(job.detail.split(':')[1]) : job.progress || 0;
   row.querySelector('.play').hidden = row.querySelector('a').hidden = !done;
   row.querySelector('.reuse').disabled = !!activeRequest;
 }

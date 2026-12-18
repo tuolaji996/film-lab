@@ -3,7 +3,6 @@ services:
     build:
       context: .
       args:
-        FILM_FACES: "${FILM_FACES:-0}"
         FILM_VSR: "${FILM_VSR:-0}"
     user: "${FILM_UID:-1000}:${FILM_GID:-1000}"
     init: true

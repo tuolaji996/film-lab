@@ -1,41 +1,13 @@
 """Host selection and explicit GPU readiness policy. No hardware required."""
-import argparse
 import os
-from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
 
 import capabilities
-from deploy import docker_profile
-
-
-def profile(gpu=None, gl=False, vulkan=False):
-    env = {}
-    params = argparse.Namespace(gpu=gpu, gl=gl, vulkan=vulkan)
-    return docker_profile(params,env),env
 
 
 class Profile(unittest.TestCase):
-    def test_native_cpu_does_not_request_devices(self):
-        self.assertEqual(profile(), ([], {}))
-
-    @patch.object(Path,'is_char_device',return_value=True)
-    @patch.object(Path,'is_file',return_value=True)
-    @patch.object(Path,'is_dir',return_value=True)
-    def test_hyperv(self, *_):
-        files,env = profile('auto')
-        self.assertEqual(files[-1], 'compose.hyperv.yaml')
-        self.assertEqual(env, {'FILM_REQUIRE_GPU':'both','FILM_VULKAN':'1'})
-        self.assertEqual(profile('hyperv'), profile(vulkan=True))
-        self.assertEqual(profile(gl=True)[1], {'FILM_REQUIRE_GPU':'gl','FILM_VULKAN':'0'})
-
-    @patch.object(Path,'is_char_device',return_value=False)
-    def test_no_hardware(self, _):
-        for mode in ('auto','hyperv','nvidia','dri'):
-            with self.assertRaises(SystemExit):
-                profile(mode)
-
     @patch.dict(os.environ, FILM_REQUIRE_GPU='both')
     @patch.object(capabilities,'capabilities')
     def test_missing_gpu_is_fatal(self, probe):

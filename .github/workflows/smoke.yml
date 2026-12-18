@@ -22,7 +22,8 @@ jobs:
       - name: Create private test directories and install FFmpeg
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg ruby ruby-minitest
+          for test in tests/*_test.rb; do ruby "$test"; done
           mkdir -m 700 "$RUNNER_TEMP/film-data" "$RUNNER_TEMP/film-exports"
           {
             echo "FILM_UID=$(id -u)"
