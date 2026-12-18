@@ -1,0 +1,16 @@
+#!/bin/sh
+# Use the tested, headless Mesa Dozen ICD for this command and its children only.
+set -eu
+base=$(dirname "$(readlink -f "$0")")
+export VK_DRIVER_FILES="$base/dzn/share/vulkan/icd.d/dzn_icd.json"
+export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+if [ ! -r "$VK_DRIVER_FILES" ] || [ ! -r "$base/dzn/lib/libvulkan_dzn.so" ]; then
+  echo "Missing Film Lab Dozen library or manifest in $base/dzn" >&2
+  exit 1
+fi
+if [ "$#" -eq 0 ]; then set -- vulkaninfo --summary; fi
+if [ "$1" = vulkaninfo ]; then
+  shift
+  exec "$base/dzn/bin/vulkaninfo" "$@"
+fi
+exec "$@"

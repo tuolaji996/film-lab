@@ -1,0 +1,101 @@
+#include <vulkan/vulkan.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define CHECK(expr) do {VkResult r=(expr); if(r){fprintf(stderr,"%s = %d\n", #expr,r); return 1;}}while(0)
+int main(void){
+  VkInstance instance;
+  VkApplicationInfo app={.sType=VK_STRUCTURE_TYPE_APPLICATION_INFO,.pApplicationName="FilmLab Probe",.apiVersion=VK_API_VERSION_1_1};
+  VkInstanceCreateInfo instance_info={.sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,.pApplicationInfo=&app};
+  CHECK(vkCreateInstance(&instance_info,NULL,&instance));
+  uint32_t count=8;
+  VkPhysicalDevice physical[8];
+  CHECK(vkEnumeratePhysicalDevices(instance,&count,physical));
+  if(!count)return 1;
+  VkPhysicalDevice gpu=physical[0];
+  VkPhysicalDeviceProperties prop;
+  vkGetPhysicalDeviceProperties(gpu,&prop);
+  printf("Compute device: %s (vendor %04x)\n",prop.deviceName,prop.vendorID);
+  if(prop.vendorID!=0x1002 || prop.deviceType==VK_PHYSICAL_DEVICE_TYPE_CPU)return 2;
+  VkQueueFamilyProperties families[32]; count=32;
+  vkGetPhysicalDeviceQueueFamilyProperties(gpu,&count,families);
+  uint32_t q=0;
+  for(;q<count;q++) if(families[q].queueFlags & VK_QUEUE_COMPUTE_BIT)break;
+  if(q==count)return 3;
+  float priority=1.0;
+  VkDeviceQueueCreateInfo qi={.sType=VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,.queueFamilyIndex=q,.queueCount=1,.pQueuePriorities=&priority};
+  VkDeviceCreateInfo di={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,.queueCreateInfoCount=1,.pQueueCreateInfos=&qi};
+  VkDevice d;
+  CHECK(vkCreateDevice(gpu,&di,NULL,&d));
+  VkQueue queue;
+  vkGetDeviceQueue(d,q,0,&queue);
+  VkBufferCreateInfo bi={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=1024,.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,.sharingMode=VK_SHARING_MODE_EXCLUSIVE};
+  VkBuffer buf;
+  CHECK(vkCreateBuffer(d,&bi,NULL,&buf));
+  VkMemoryRequirements req;
+  vkGetBufferMemoryRequirements(d,buf,&req);
+  VkPhysicalDeviceMemoryProperties memprops;
+  vkGetPhysicalDeviceMemoryProperties(gpu,&memprops);
+  uint32_t bits=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  uint32_t i=0;
+  for(;i<memprops.memoryTypeCount;i++)
+    if((req.memoryTypeBits&(1u<<i)) && (memprops.memoryTypes[i].propertyFlags&bits)==bits)break;
+  if(i==memprops.memoryTypeCount)return 4;
+  VkMemoryAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,.allocationSize=req.size,.memoryTypeIndex=i};
+  VkDeviceMemory mem;
+  CHECK(vkAllocateMemory(d,&ai,NULL,&mem));
+  CHECK(vkBindBufferMemory(d,buf,mem,0));
+  uint32_t *mapped=NULL;
+  CHECK(vkMapMemory(d,mem,0,1024,0,(void**)&mapped));
+  memset(mapped,0,1024);
+  VkDescriptorSetLayoutBinding binding={.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,.descriptorCount=1,.stageFlags=VK_SHADER_STAGE_COMPUTE_BIT};
+  VkDescriptorSetLayoutCreateInfo li={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,.bindingCount=1,.pBindings=&binding};
+  VkDescriptorSetLayout layout;
+  CHECK(vkCreateDescriptorSetLayout(d,&li,NULL,&layout));
+  VkPipelineLayoutCreateInfo pli={.sType=VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,.setLayoutCount=1,.pSetLayouts=&layout};
+  VkPipelineLayout pl;
+  CHECK(vkCreatePipelineLayout(d,&pli,NULL,&pl));
+  FILE *f=fopen("probe.spv","rb");
+  if(!f)return 5;
+  uint32_t code[4096]; size_t size=fread(code,1,sizeof(code),f); fclose(f);
+  VkShaderModuleCreateInfo si={.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,.codeSize=size,.pCode=code};
+  VkShaderModule shader;
+  CHECK(vkCreateShaderModule(d,&si,NULL,&shader));
+  VkComputePipelineCreateInfo ci={.sType=VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,.layout=pl,.stage={.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,.stage=VK_SHADER_STAGE_COMPUTE_BIT,.module=shader,.pName="main"}};
+  VkPipeline pipeline;
+  CHECK(vkCreateComputePipelines(d,VK_NULL_HANDLE,1,&ci,NULL,&pipeline));
+  VkDescriptorPoolSize ps={VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1};
+  VkDescriptorPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,.maxSets=1,.poolSizeCount=1,.pPoolSizes=&ps};
+  VkDescriptorPool pool;
+  CHECK(vkCreateDescriptorPool(d,&pi,NULL,&pool));
+  VkDescriptorSetAllocateInfo sai={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,.descriptorPool=pool,.descriptorSetCount=1,.pSetLayouts=&layout};
+  VkDescriptorSet set;
+  CHECK(vkAllocateDescriptorSets(d,&sai,&set));
+  VkDescriptorBufferInfo dbi={buf,0,1024};
+  VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=set,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,.pBufferInfo=&dbi};
+  vkUpdateDescriptorSets(d,1,&write,0,NULL);
+  VkCommandPoolCreateInfo cpi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,.queueFamilyIndex=q};
+  VkCommandPool cp;
+  CHECK(vkCreateCommandPool(d,&cpi,NULL,&cp));
+  VkCommandBufferAllocateInfo bai={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=cp,.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
+  VkCommandBuffer cb;
+  CHECK(vkAllocateCommandBuffers(d,&bai,&cb));
+  VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  CHECK(vkBeginCommandBuffer(cb,&begin));
+  vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
+  vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pl,0,1,&set,0,NULL);
+  vkCmdDispatch(cb,4,1,1);
+  VkMemoryBarrier barrier={.sType=VK_STRUCTURE_TYPE_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT,.dstAccessMask=VK_ACCESS_HOST_READ_BIT};
+  vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&barrier,0,NULL,0,NULL);
+  CHECK(vkEndCommandBuffer(cb));
+  VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&cb};
+  CHECK(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE));
+  CHECK(vkQueueWaitIdle(queue));
+  for(i=0;i<256;i++)if(mapped[i]!=i*i+7){fprintf(stderr,"Mismatch at %u (%u)\n",i,mapped[i]);return 6;}
+  printf("PASS: 256/256 compute values match, last = %u\n",mapped[255]);
+  vkUnmapMemory(d,mem); vkDestroyCommandPool(d,cp,NULL); vkDestroyDescriptorPool(d,pool,NULL);
+  vkDestroyPipeline(d,pipeline,NULL); vkDestroyShaderModule(d,shader,NULL);
+  vkDestroyPipelineLayout(d,pl,NULL); vkDestroyDescriptorSetLayout(d,layout,NULL);
+  vkDestroyBuffer(d,buf,NULL); vkFreeMemory(d,mem,NULL); vkDestroyDevice(d,NULL); vkDestroyInstance(instance,NULL);
+  return 0;
+}

@@ -1,0 +1,42 @@
+services:
+  film-lab:
+    build:
+      context: .
+      args:
+        FILM_FACES: "${FILM_FACES:-0}"
+        FILM_VSR: "${FILM_VSR:-0}"
+    user: "${FILM_UID:-1000}:${FILM_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777
+    environment:
+      FILM_CONTAINER: "1"
+      FILM_HOST: "${FILM_HOST:-127.0.0.1}"
+      FILM_PORT: "8080"
+      FILM_PUBLIC_PORT: "${FILM_PORT:-0}"
+      FILM_LAN: "${FILM_LAN:-0}"
+      FILM_DATA: /data
+      FILM_EXPORT: /exports
+      FILM_STORAGE_LABEL: "${FILM_EXPORT:-./exports}"
+      FILM_AUTH_FILE: /data/.film-users
+    ports:
+      - target: 8080
+        host_ip: "${FILM_HOST:-127.0.0.1}"
+        published: "${FILM_PORT:-0}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${FILM_DATA:-./film-data}"
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${FILM_EXPORT:-./exports}"
+        target: /exports
+        bind:
+          create_host_path: false

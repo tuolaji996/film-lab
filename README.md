@@ -1,0 +1,62 @@
+# Film Lab · 映修
+
+**English** · [Français](README.fr.md) · [繁體中文](README.zh-TW.md)
+
+Restore old movies in your browser, on your own Linux machine. Upload a clip, preview five seconds, then reuse the same upload to process the full film. A 640×360 video becomes 1920×1080 by default. A 4:3 film stays 4:3 at 1440×1080.
+
+## Quick start
+
+On Linux x86-64, start with Git and Python 3. Native setup uses `uv` or bootstraps it with Python’s `venv` and pip. It uses an installed Nginx or tries to unpack one locally with APT. The first setup needs internet access. Video processing runs locally.
+
+```bash
+git clone https://github.com/tuolaji996/film-lab.git
+cd film-lab
+./deploy.sh
+```
+
+Open the URL printed in the terminal. **The default is local access on a randomly selected port.** Keep the terminal open while processing. Press Ctrl+C to stop. The default installation uses FFmpeg for denoising, sharpening and scaling, with no model downloads.
+
+To run in the background with Docker Engine and Compose v2, use `./deploy.sh --docker` instead. Run as a regular user with Docker access. Stop with `docker compose down` from the same directory. See [Docker settings](docs/docker.md).
+
+## Restore a film
+
+1. Choose an MP4, MOV, MKV or AVI. Keep **Auto restore**, **1080p** and **Test 5 s**, then choose **Start restoration**.
+2. Preview the result in the queue. For a close-up, try **Enhance faces** if installed. Compare the eyes and mouth in motion. Generated details can change a person’s appearance.
+3. Choose **Reuse source**, then **Full video** and start again. Download the finished MP4. **Delete** stops the job and removes its server files, including the managed export. Originals on your device and downloaded copies are preserved.
+
+**Advanced settings** let you pick an installed engine, 720p or 4× output, a 60-second test, a start time and an export subfolder. Automatic selection prefers FSRCNNX, then SRMD, then FFmpeg. Select RealBasicVSR manually for multi-frame processing.
+
+## LAN and storage
+
+```bash
+./deploy.sh --lan --port 8765 --data "$HOME/film-state" --output "$HOME/Videos/Restored"
+```
+
+- `--lan` selects the default network interface. On a machine with several interfaces, specify an assigned private IPv4 address with `--lan 192.168.1.50`. Open the printed IP and port from the other device. Omit `--port` for a random port or choose 1024–65535.
+- LAN setup needs OpenSSL. The first launch creates user `film` and stores the generated password in `login.txt` under `--data`. **Use a trusted LAN only.** Nginx HTTP Basic authentication leaves traffic unencrypted. Anyone with access can view, download and delete jobs. Keep the service off the public internet.
+- `--data` holds uploads, credentials and checkpoints. `--output` holds finished MP4s. Defaults are `./film-data` and `./exports`. Use separate writable directories outside `web/`, neither inside the other. Keep paths stable so earlier jobs can find their exports.
+- Film Lab saves roughly one minute of completed video per checkpoint. Allow space for the upload, temporary segments, the final MP4 and a 2 GiB reserve. A higher-resolution export may exceed the original file size.
+
+## GPU and virtualization
+
+| Environment | Processing and validation |
+| --- | --- |
+| Linux x86-64, native | CPU processing tested on Ubuntu 26.04. Eligible H.264 sources can use VA-API decoding and scaling. |
+| Windows 11 host, Hyper-V, Ubuntu 26.04 guest, AMD Radeon RX 6900 XT 16 GB | Tested via GPU-PV. FSRCNNX uses OpenGL through D3D12. SRMD uses NCNN and experimental Mesa Dozen Vulkan compute. |
+| Other hardware with OpenGL 4.3 | FSRCNNX probes hardware EGL or GLX. Other GPU models, WSL and PCI passthrough are unverified. The SRMD worker targets the RX 6900 XT. |
+| Docker Compose | CPU deployment. Use native Linux for GPU processing. |
+
+For Hyper-V, set up the [companion AMD GPU-PV driver](https://github.com/tuolaji996/hyperv-linux-amd-gpu-pv) first. Check the [GPU build requirements](gpu/README.md) before running `--vulkan`. This path uses D3D12 and requires no ROCm.
+
+| Optional flag | What it installs |
+| --- | --- |
+| `--gl` | [FSRCNNX](glai/README.md) for hardware OpenGL. Native only. |
+| `--vulkan` | Includes `--gl` and builds the private Dozen runtime and [SRMD](ncnn/README.md) in the Hyper-V guest. Native only. |
+| `--vsr` | [RealBasicVSR](vsr_vendor/README.md) with CPU PyTorch. It uses neighboring frames and can take seconds per frame. |
+| `--faces` | YuNet and CodeFormer on CPU. **Noncommercial use only.** See [model sources and licenses](docs/models.md). |
+
+Combine flags as needed, for example `./deploy.sh --gl --faces` for personal use. Neural processing targets low-resolution sources and may downsample larger inputs. Keep the original for archival use.
+
+## Automatic compression
+
+Every engine produces an MP4 with H.264 (libx264, CRF 21, fast preset, yuv420p) and the first audio track, if present, encoded as stereo AAC at 128 kb/s. Playback uses a constant frame rate. Additional audio tracks, subtitles and chapters are omitted.

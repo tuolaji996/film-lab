@@ -1,0 +1,10 @@
+# RealBasicVSR for Film Lab
+
+Based on Chan et al., *Investigating Tradeoffs in Real-World Video Super-Resolution* (CVPR 2022, [authors’ repository](https://github.com/ckkelvinchan/RealBasicVSR)).
+Adapted from OpenMMLab [MMagic](https://github.com/open-mmlab/mmagic/tree/0a560bba9b79ebe78574e1d4cbbdd0e798e63568/mmagic/models), Apache 2.0, copyright OpenMMLab. See LICENSE.
+
+- `flow_warp.py` is from `mmagic/models/utils/flow_warp.py`.
+- `network.py` adapts `editors/basicvsr/basicvsr_net.py`, `editors/real_basicvsr/real_basicvsr_net.py` and their building blocks to plain PyTorch for one video at a time. It uses 20 cleaning blocks, 20 propagation blocks per direction, bidirectional SPyNet, 5/255 adaptive cleaning threshold and the native 4× output head. Motion estimation and temporal propagation use full frames, while the reconstruction head runs in overlapping horizontal bands to control memory. Each window is independent.
+- Checkpoint from [OpenMMLab RealBasicVSR REDS model zoo](https://github.com/open-mmlab/mmagic/tree/0a560bba9b79ebe78574e1d4cbbdd0e798e63568/configs/real_basicvsr) (GAN model, SHA-256 prefix 52f77c2c). The original URL and full SHA-256 are pinned in `convert.py`. Only the EMA inference weights are installed in `models/realbasicvsr_ema.pt`. To restore lost weights, run `.venv/bin/python vsr_vendor/convert.py` from the Film Lab root. Running inference does not require the network.
+- Call `vsr.restore(frames, size)` with a list of BGR uint8 arrays and a (width, height) tuple. The model works on RGB in [0,1]. Postprocessing uses area resampling to the requested size. For this CPU, prefer input windows of a few frames at 640×360 or below. The PyTorch thread count can be capped with `FILM_VSR_THREADS` (default 6).
+- Optional integer arguments `first, last` select an output slice while preserving bidirectional context from the other frames. Run `.venv/bin/python -m vsr_vendor.selftest` to test tiling, BGR order, output dimensions, context-only edges and sensitivity to both earlier and later frames.

@@ -1,0 +1,46 @@
+name: Docker CPU smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create private test directories and install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -m 700 "$RUNNER_TEMP/film-data" "$RUNNER_TEMP/film-exports"
+          {
+            echo "FILM_UID=$(id -u)"
+            echo "FILM_GID=$(id -g)"
+            echo "FILM_DATA=$RUNNER_TEMP/film-data"
+            echo "FILM_EXPORT=$RUNNER_TEMP/film-exports"
+          } >> "$GITHUB_ENV"
+      - name: Build and start Nginx and Film Lab on a random local port
+        run: |
+          docker compose config --quiet
+          docker compose up --build --detach --wait --wait-timeout 180
+          test "$(docker compose exec -T film-lab id -u)" = "$(id -u)"
+      - name: Restore a synthetic video through the public HTTP interface
+        run: |
+          address="$(docker compose port film-lab 8080)"
+          [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          python3 tests/smoke.py "http://$address"
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=150
+      - name: Stop test containers
+        if: always()
+        run: docker compose down --remove-orphans

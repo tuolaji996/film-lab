@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>映修 Film Lab · 影片修復</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script defer src="i18n.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <svg viewBox="0 0 78 52" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M26 1a25 25 0 1 1-.1 0M26 5a7 7 0 1 0 .1 0M26 33a7 7 0 1 0 .1 0M12 19a7 7 0 1 0 .1 0M40 19a7 7 0 1 0 .1 0M26 23a3 3 0 1 0 .1 0"/><path d="M42 46Q55 31 73 42Q80 46 74 49Q70 50 66 45Q56 35 42 46"/></svg>
+      映修 <span>/</span> FILM LAB
+    </div>
+    <div class="meters">
+      <span id="connection" role="status">連線中</span>
+      <span><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="7" rx="12" ry="5"/><path d="M4 7v17c0 7 24 7 24 0V7M4 15c0 7 24 7 24 0"/></svg><span id="storage">— GB 可用</span></span>
+    </div>
+    <select id="language" aria-label="語言" data-aria="language">
+      <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+      <option value="en" lang="en">English</option>
+      <option value="fr" lang="fr">Français</option>
+    </select>
+  </div>
+</header>
+<main class="wrap">
+  <h1><span data-i18n="title">影片修復</span></h1>
+  <form id="editor">
+    <section id="drop" data-aria="source" aria-label="影片來源">
+      <div class="dropInner">
+        <svg viewBox="0 0 100 90" id="upIcon" aria-hidden="true"><path d="M50 55V7L30 27M50 7l20 20M17 46h-4q-9 0-9 9v20q0 9 9 9h74q9 0 9-9V55q0-9-9-9h-4"/></svg>
+        <h2 id="filename">拖放影片到這裡</h2>
+        <p id="description">MP4 · MOV · MKV · AVI</p>
+        <input type="file" hidden id="file" accept="video/*,.mp4,.mov,.mkv,.avi,.m4v,.webm">
+        <button type="button" id="choose">選擇影片</button>
+        <p id="notice" hidden></p>
+      </div>
+    </section>
+    <section class="settings" data-aria="settings" aria-label="修復設定">
+      <h2><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M2 7h13m7 0h16M2 20h25m7 0h4M2 33h5m7 0h24"/><circle cx="18" cy="7" r="3.5"/><circle cx="30" cy="20" r="3.5"/><circle cx="10" cy="33" r="3.5"/></svg><span data-i18n="settings">修復設定</span></h2>
+      <p class="summary" id="summary"></p>
+      <label class="face"><span data-i18n="face">人像增強</span>
+        <small id="noFace" data-i18n="unavailable" hidden>未安裝</small>
+        <input id="face" type="checkbox" role="switch" aria-describedby="faceWarning">
+      </label>
+      <small id="faceWarning" data-i18n="faceTip" hidden></small>
+      <div class="seg" role="group" data-aria="range" aria-label="修復範圍">
+        <label><input type="radio" name="range" value="5" checked><span id="trial">試修 5 秒</span></label>
+        <label><input type="radio" name="range" value="0"><span data-i18n="whole">全片</span></label>
+      </div>
+      <details id="advanced">
+        <summary data-i18n="advanced">進階設定</summary>
+        <div class="options">
+          <label class="control"><span data-i18n="mode">修復模式</span><select id="mode"><option value="auto">自動</option></select></label>
+          <small id="device"></small>
+          <label class="control"><span data-i18n="length">試修長度</span>
+            <select id="length"><option value="5" data-i18n="trial">試修 5 秒</option><option value="60" data-i18n="minute">60 秒</option></select>
+          </label>
+          <label id="startRow" class="control" hidden><span data-i18n="start">開始秒數</span><input id="start" type="number" min="0" max="864000" step="1" value="0" required></label>
+          <div class="control"><span data-i18n="size">輸出尺寸</span>
+            <div class="seg" role="group" data-aria="size" aria-label="輸出尺寸">
+              <label><input type="radio" name="scale" value="720p">720p</label>
+              <label><input type="radio" name="scale" value="1080p" checked>1080p</label>
+              <label><input type="radio" name="scale" value="4x">4×</label>
+            </div>
+          </div>
+          <div id="folderRow" hidden>
+            <label for="folder" class="control"><span data-i18n="folder">子資料夾</span>
+              <input id="folder" type="text" autocomplete="off" aria-describedby="destination" placeholder="選填">
+            </label>
+            <p id="destination"><span data-i18n="saveIn">伺服器儲存位置</span> <bdi id="root"></bdi></p>
+          </div>
+        </div>
+      </details>
+      <button id="submit" type="submit"><svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor"><path d="M14 10C17 22 17 22 29 25C17 28 17 28 14 40C11 28 11 28 0 25C11 22 11 22 14 10M30 0C32 8 32 8 40 10C32 12 32 12 30 20C28 12 28 12 20 10C28 8 28 8 30 0"/></svg><span data-i18n="submit">開始修復</span></button>
+    </section>
+  </form>
+  <div id="upload" hidden role="status"><span></span><progress max="100"></progress><button type="button" id="abort"><span data-i18n="abort">取消上傳</span></button></div>
+  <p id="error" hidden role="alert"></p>
+  <h2 class="queue"><svg viewBox="0 0 40 36" aria-hidden="true"><circle cx="4" cy="6" r="3"/><circle cx="4" cy="18" r="3"/><circle cx="4" cy="30" r="3"/><path d="M13 6h25M13 18h25M13 30h25"/></svg><span data-i18n="queue">修復佇列</span> <span id="count">0</span></h2>
+  <section id="jobs" data-aria="queue" aria-label="修復佇列">
+    <div id="empty">
+      <svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 3v15m-27-6 10 11m44-11L65 23M3 67l16-22q2-3 6-3h46q4 0 6 3l16 22v19q0 6-6 6H9q-6 0-6-6zM3 67h20c8 0 4 10 14 10h22c10 0 6-10 14-10h20"/></svg>
+      <span data-i18n="empty">尚無修復任務</span>
+    </div>
+  </section>
+</main>
+<dialog id="preview">
+  <div class="dialogTop"><b></b><button type="button"><span data-i18n="close">關閉</span></button></div>
+  <video controls playsinline></video>
+</dialog>
+<dialog id="confirm">
+  <h2><span data-i18n="deleteJob">刪除任務</span></h2>
+  <p></p>
+  <form method="dialog"><button value="cancel" autofocus><span data-i18n="cancel">取消</span></button><button value="delete" class="delete"><span data-i18n="confirm">確認刪除</span></button></form>
+</dialog>
+</body>
+</html>
